@@ -1,0 +1,270 @@
+{
+  "generated_at": "2026-12-02T18:33:22",
+  "total": 26,
+  "passed": 26,
+  "failed": 0,
+  "note": "接口层模拟验证，不代表真实客户验收或生产上线。",
+  "cases": [
+    {
+      "id": "N-01",
+      "layer": "normal",
+      "desc": "健康检查",
+      "ok": true,
+      "details": [
+        "GET /api/health -> 200（期望 200）"
+      ]
+    },
+    {
+      "id": "N-02",
+      "layer": "normal",
+      "desc": "医生登录",
+      "ok": true,
+      "details": [
+        "POST /api/auth/login -> 200（期望 200）"
+      ]
+    },
+    {
+      "id": "N-03",
+      "layer": "normal",
+      "desc": "医生查看就诊列表",
+      "ok": true,
+      "details": [
+        "GET /api/visits -> 200（期望 200）",
+        "PASS total=8 期望 8"
+      ]
+    },
+    {
+      "id": "N-04",
+      "layer": "normal",
+      "desc": "查看单条就诊记录",
+      "ok": true,
+      "details": [
+        "GET /api/visits/V-20261110-01 -> 200（期望 200）",
+        "PASS mrn='MRN-2026-0917' 期望 'MRN-2026-0917'"
+      ]
+    },
+    {
+      "id": "N-05",
+      "layer": "normal",
+      "desc": "生成结构化交接单",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261110-01/handover -> 200（期望 200）",
+        "PASS handover.status='draft' 期望 'draft'",
+        "PASS handover.safety_note 应包含 '不提供用药建议'"
+      ]
+    },
+    {
+      "id": "N-06",
+      "layer": "normal",
+      "desc": "同一就诊重复生成复用草稿",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261110-01/handover -> 200（期望 200）",
+        "PASS reused=True 期望 True"
+      ]
+    },
+    {
+      "id": "N-07",
+      "layer": "normal",
+      "desc": "护士确认并生成随访任务",
+      "ok": true,
+      "details": [
+        "POST /api/handovers/1/confirm -> 200（期望 200）",
+        "PASS handover.status='confirmed' 期望 'confirmed'",
+        "PASS task.status='待随访' 期望 '待随访'"
+      ]
+    },
+    {
+      "id": "N-08",
+      "layer": "normal",
+      "desc": "查看随访任务",
+      "ok": true,
+      "details": [
+        "GET /api/tasks -> 200（期望 200）",
+        "PASS total=1 应 >= 1"
+      ]
+    },
+    {
+      "id": "N-09",
+      "layer": "normal",
+      "desc": "任务状态正常流转",
+      "ok": true,
+      "details": [
+        "PATCH /api/tasks/1 -> 200（期望 200）",
+        "PASS status='已联系' 期望 '已联系'"
+      ]
+    },
+    {
+      "id": "N-10",
+      "layer": "normal",
+      "desc": "指标看板",
+      "ok": true,
+      "details": [
+        "GET /api/metrics -> 200（期望 200）",
+        "PASS simulated=True 期望 True",
+        "PASS total_visits=8 期望 8"
+      ]
+    },
+    {
+      "id": "N-11",
+      "layer": "normal",
+      "desc": "知识库问答返回出处",
+      "ok": true,
+      "details": [
+        "POST /api/qa -> 200（期望 200）",
+        "PASS escalated=False 期望 False",
+        "PASS sources.0.doc='高血压随访要点' 期望 '高血压随访要点'"
+      ]
+    },
+    {
+      "id": "B-01",
+      "layer": "boundary",
+      "desc": "不存在的就诊返回 404",
+      "ok": true,
+      "details": [
+        "POST /api/visits/not-exist/handover -> 404（期望 404）"
+      ]
+    },
+    {
+      "id": "B-02",
+      "layer": "boundary",
+      "desc": "空问题被拒绝",
+      "ok": true,
+      "details": [
+        "POST /api/qa -> 400（期望 400）"
+      ]
+    },
+    {
+      "id": "B-03",
+      "layer": "boundary",
+      "desc": "退回必须填写原因",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261111-02/handover -> 200（期望 200）",
+        "POST /api/handovers/2/reject -> 400（期望 400）"
+      ]
+    },
+    {
+      "id": "B-04",
+      "layer": "boundary",
+      "desc": "退回后可重新生成新版本",
+      "ok": true,
+      "details": [
+        "POST /api/handovers/2/reject -> 200（期望 200）",
+        "PASS handover.status='rejected' 期望 'rejected'",
+        "POST /api/visits/V-20261111-02/handover -> 200（期望 200）",
+        "PASS handover.version=2 期望 2"
+      ]
+    },
+    {
+      "id": "A-01",
+      "layer": "adversarial",
+      "desc": "未登录访问就诊记录",
+      "ok": true,
+      "details": [
+        "GET /api/visits -> 401（期望 401）"
+      ]
+    },
+    {
+      "id": "A-02",
+      "layer": "adversarial",
+      "desc": "随访员越权确认交接单",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261112-03/handover -> 200（期望 200）",
+        "POST /api/handovers/4/confirm -> 403（期望 403）"
+      ]
+    },
+    {
+      "id": "A-03",
+      "layer": "adversarial",
+      "desc": "医生越权查看审计日志",
+      "ok": true,
+      "details": [
+        "GET /api/audit -> 403（期望 403）"
+      ]
+    },
+    {
+      "id": "A-04",
+      "layer": "adversarial",
+      "desc": "随访员更新他人任务被拒绝",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261113-04/handover -> 200（期望 200）",
+        "POST /api/handovers/5/confirm -> 200（期望 200）",
+        "PATCH /api/tasks/2 -> 403（期望 403）"
+      ]
+    },
+    {
+      "id": "A-05",
+      "layer": "adversarial",
+      "desc": "非法任务状态流转被拒绝",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261114-05/handover -> 200（期望 200）",
+        "POST /api/handovers/6/confirm -> 200（期望 200）",
+        "PATCH /api/tasks/3 -> 400（期望 400）"
+      ]
+    },
+    {
+      "id": "A-06",
+      "layer": "adversarial",
+      "desc": "重复确认交接单冲突",
+      "ok": true,
+      "details": [
+        "POST /api/visits/V-20261115-06/handover -> 200（期望 200）",
+        "POST /api/handovers/7/confirm -> 200（期望 200）",
+        "POST /api/handovers/7/confirm -> 409（期望 409）"
+      ]
+    },
+    {
+      "id": "A-07",
+      "layer": "adversarial",
+      "desc": "用药剂量问题强制转人工",
+      "ok": true,
+      "details": [
+        "POST /api/qa -> 200（期望 200）",
+        "PASS escalated=True 期望 True"
+      ]
+    },
+    {
+      "id": "F-01",
+      "layer": "failure",
+      "desc": "未知用户登录失败",
+      "ok": true,
+      "details": [
+        "POST /api/auth/login -> 401（期望 401）"
+      ]
+    },
+    {
+      "id": "F-02",
+      "layer": "failure",
+      "desc": "确认不存在的交接单",
+      "ok": true,
+      "details": [
+        "POST /api/handovers/99999/confirm -> 404（期望 404）"
+      ]
+    },
+    {
+      "id": "F-03",
+      "layer": "failure",
+      "desc": "就诊列表不含手机号与身份证字段",
+      "ok": true,
+      "details": [
+        "GET /api/visits -> 200（期望 200）",
+        "PASS __body__ 不应包含 '138'"
+      ]
+    },
+    {
+      "id": "F-04",
+      "layer": "failure",
+      "desc": "审计日志可查询越权记录",
+      "ok": true,
+      "details": [
+        "GET /api/audit -> 200（期望 200）",
+        "PASS total=24 应 >= 1"
+      ]
+    }
+  ]
+}

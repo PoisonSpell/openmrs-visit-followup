@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: openmrs-visit-followup
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      # 可选：配置后才启用大模型措辞润色；不配置也可完整运行规则版
+      # - key: LLM_API_KEY
+      #   sync: false
