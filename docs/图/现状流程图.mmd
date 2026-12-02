@@ -1,0 +1,61 @@
+%% 现状流程图（课程模拟数据，不含真实患者信息）
+%% 断点 B1-B6 标注在边上
+flowchart TD
+    subgraph 患者
+        P1["1 挂号就诊"]
+        P2["11 接听 / 复诊"]
+        P3["13 投诉 / 不满"]
+        P1 --> P2
+        P2 --> P3
+    end
+
+    subgraph 医生
+        D1["2 问诊"]
+        D2["3 写 encounter note<br/>诊断 / 用药变更 / 复查"]
+        D3["4 打印交接单"]
+        D1 --> D2
+        D2 --> D3
+    end
+
+    subgraph 随访组
+        N1["5 微信群转发"]
+        N2["6 收集并人工核对"]
+        N3["7 手抄 Excel 建单"]
+        N4["8 排期 / 高危靠经验"]
+        N5["9 电话随访前找资料"]
+        N6["10 宣教并记录"]
+        N7["12 完成 / 转人工"]
+        N1 --> N2
+        N2 --> N3
+        N3 --> N4
+        N4 --> N5
+        N5 --> N6
+        N6 --> N7
+    end
+
+    subgraph 系统与台账
+        S1[("OpenMRS<br/>encounter / obs / order")]
+        S2[("Excel 随访台账")]
+        S3[("微信群 / 打印单")]
+        S4["无审计日志"]
+    end
+
+    P1 --> D1
+    D2 -.->|"B1 自由文本，无结构化字段"| S1
+    D3 -.->|"B2 打印即快照，改医嘱不重打"| S3
+    S3 -.->|"B2 / B6 多源交接，版本不一致"| N2
+    N3 -.->|"B3 建单延迟 1.6 天"| S2
+    N5 -.->|"B4 重复确认 2.1 次/例"| S1
+    N6 --> P2
+    P3 -.->|"B5 无审计，投诉无法回溯"| S4
+    S2 -.->|"B6 台账与病历口径不一"| S1
+    S1 --> D1
+
+    classDef risk fill:#ffe6e6,stroke:#cc3333,stroke-width:2px,color:#660000;
+    classDef data fill:#eef4ff,stroke:#3366cc,color:#113366;
+    classDef legend fill:#f5f5f5,stroke:#666666,color:#333333;
+    class S3,S4 risk;
+    class S1,S2 data;
+
+    L["断点图例<br/>B1 随访计划停留自由文本<br/>B2 打印单/微信版本不一致<br/>B3 建单延迟 1.6 天<br/>B4 重复确认 2.1 次/例<br/>B5 无审计，投诉无法回溯<br/>B6 OpenMRS/Excel/微信口径不一"]
+    class L legend;

@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from datetime import datetime, timedelta
 
@@ -168,7 +167,3 @@ def answer_question(store, question: str) -> dict:
         "answer": docs[0]["content"],
         "sources": [{"doc": d["title"], "section": d["section"]} for d in docs],
     }
-
-
-def llm_enabled() -> bool:
-    return bool(os.environ.get("LLM_API_KEY"))

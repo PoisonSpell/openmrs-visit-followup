@@ -1,0 +1,59 @@
+%% 利益相关者地图（课程模拟数据）
+%% 角色：Buyer / Operator / 技术 / 风险 / 下游
+flowchart LR
+    P["云栖社区卫生服务中心<br/>OpenMRS 随访交接项目<br/>2 站点 / 3 个月 / 12 万元"]
+
+    B["沈知远<br/>中心主任 · Buyer<br/>出资 / 叫停 / 考核"]
+    R["韩梅<br/>质控与隐私合规<br/>上线否决权"]
+    D["周岚<br/>全科医生 · 问题提出人<br/>录入 / 交接单生成"]
+    N["顾晓<br/>随访护士 · Operator<br/>建单 / 电话 / 交接"]
+    T["陈拓<br/>信息科 / OpenMRS 管理员<br/>只读接入 / 生产安全"]
+    S["罗晴<br/>患者服务主管 · 下游<br/>投诉 / 满意度 / 追溯"]
+
+    P --> B
+    P --> R
+    P --> D
+    P --> N
+    P --> T
+    P --> S
+
+    B -.->|"出资 / 预算 12 万 / 可叫停"| P
+    R -.->|"合规评审 / 一票否决"| P
+    D -.->|"提出随访一致性需求"| P
+    N -.->|"日常建单与随访执行"| P
+    T -.->|"只读 API / 不写生产库"| P
+    S -.->|"投诉指标 / 验收反馈"| P
+
+    subgraph 决策链
+        direction LR
+        D -->|"提出"| N
+        N -->|"流程可行"| T
+        T -->|"技术可行"| R
+        R -->|"合规通过"| B
+        B -->|"批准预算"| S
+        S -->|"以投诉验收"| P
+    end
+
+    classDef buyer fill:#fff2cc,stroke:#bf9000,stroke-width:2px;
+    classDef risk fill:#ffe6e6,stroke:#cc3333,stroke-width:2px;
+    classDef op fill:#e2f0d9,stroke:#38761d;
+    classDef tech fill:#deebf7,stroke:#2f5597;
+    classDef down fill:#fce4d6,stroke:#c55a11;
+    class B buyer;
+    class R risk;
+    class D,N op;
+    class T tech;
+    class S down;
+
+    subgraph 影响力与关注度
+        direction LR
+        H1["高影响 · 高关注<br/>沈知远（Buyer）<br/>韩梅（否决权）"]
+        H2["高影响 · 中关注<br/>陈拓（技术守门）"]
+        H3["中影响 · 高关注<br/>周岚（提出人）<br/>顾晓（日常执行）"]
+        H4["中影响 · 中关注<br/>罗晴（投诉验收）"]
+        H1 --- H2
+        H3 --- H4
+    end
+    class H1,H2 buyer;
+    class H3 op;
+    class H4 down;
