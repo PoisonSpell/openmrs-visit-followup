@@ -1,3 +1,5 @@
+# 启用方式：将本文件复制到 .github/workflows/verify.yml 后提交。
+# 当前 GitHub 登录凭据未包含 workflow scope，无法通过 git push 创建工作流文件。
 name: verify
 
 on:
