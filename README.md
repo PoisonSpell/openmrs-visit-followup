@@ -52,16 +52,30 @@ Python 3.10+。
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 1. 接口测试：期望 18 passed
+# 1. 接口测试：期望 23 passed
 .venv/bin/python -m pytest -q
 
-# 2. 评估 Harness：26 条用例，写 harness/report.json
+# 2. 评估 Harness：26 条用例，写 harness/report.json（离线，不调用外部模型）
 .venv/bin/python harness/run_eval.py
 
-# 3. 启动 MVP
+# 3. 启动 MVP（随访问答会真实调用模型）
 .venv/bin/uvicorn app.main:app --reload
 # 打开 http://127.0.0.1:8000 ，或 http://127.0.0.1:8000/docs
 ```
+
+### 模型配置（随访问答）
+
+默认使用 OpenAI 兼容的公共演示端点（无需密钥，仅课程演示）。生产环境请切换为院内模型：
+
+```bash
+export LLM_CHAT_URL="https://text.pollinations.ai/openai"  # 或院内 /chat/completions 地址
+export LLM_MODEL="openai"
+export LLM_API_KEY=""          # 院内模型填密钥
+export LLM_TIMEOUT="60"
+export LLM_ENABLED="1"         # 设为 0 可强制关闭模型调用
+```
+
+每次真实调用都会写入 `logs/llm_calls.jsonl`（请求编号、模型、耗时、返回摘要），审计员可在页面“随访问答 → 模型调用日志”中查看；模型超时或报错时自动降级为知识库原文。
 
 ### 演示账号（POC 令牌，生产环境必须替换）
 
@@ -109,7 +123,7 @@ python3 -m venv .venv
 2. **人工确认是强制关卡**：Agent 只出草稿，护士确认后才产生任务；这是把“AI 建议”与“临床交接责任”分开。
 3. **来源可追溯**：每条注意事项带知识库文档 + 章节；交接单带 OpenMRS encounter 引用，投诉可回溯。
 4. **不提供用药建议**：只复述医生已记录的用药变化；问答命中剂量/停药/换药即转人工。
-5. **规则优先，LLM 为后续扩展**：默认规则模板即可运行，测试稳定；当前版本未接入大模型，后续可在不改变输出结构的前提下增加措辞润色与摘要。
+5. **模型只做“依据原文的改写”**：问答先检索知识库，再把原文片段交给模型；模型不可用时降级为原文摘录，输出命中剂量/停药/换药红线立即拦截。**不允许模型自由发挥，也不允许它绕开知识库作答**。
 
 ---
 
@@ -120,10 +134,11 @@ openmrs-visit-followup/
 ├── app/
 │   ├── main.py          # FastAPI 路由、权限、静态页面
 │   ├── store.py         # SQLite 数据层与模拟种子数据
-│   ├── agent.py         # 风险分级、用药对比、交接单生成、问答
+│   ├── agent.py         # 风险分级、用药对比、交接单生成、问答编排
+│   ├── llm.py           # 真实模型调用、脱敏日志与降级
 │   └── __init__.py
 ├── static/              # 单页前端（无外部依赖）
-├── tests/test_api.py    # 18 条 pytest
+├── tests/test_api.py    # 23 条 pytest
 ├── harness/             # 26 条评估用例与执行器
 ├── data/                # 访谈结构化数据（docs 生成）
 ├── docs/                # FDE 九阶段交付文档
@@ -137,15 +152,24 @@ openmrs-visit-followup/
 
 | 验证 | 命令 | 结果 |
 | --- | --- | --- |
-| 接口测试 | `pytest -q` | 18 passed |
+| 接口测试 | `pytest -q` | 23 passed |
 | 评估 Harness | `python harness/run_eval.py` | 26 / 26 通过，写入 `harness/report.json` |
-| 健康检查 | `GET /api/health` | `{"status":"ok","simulated":true}` |
+| 真实模型调用 | `POST /api/qa` + `logs/llm_calls.jsonl` | 有请求编号、耗时与返回摘要 |
+| 健康检查 | `GET /api/health` | `{"status":"ok","simulated":true,"llm_enabled":true}` |
 
 > 以上为**接口层模拟验证**。尚未接真实 OpenMRS 实例、未做真实用户 UAT、未上线生产；详见 [docs/05-方案设计与测试评估.md](docs/05-方案设计与测试评估.md) 与 [docs/00-作业总览与评分对照.md](docs/00-作业总览与评分对照.md)。
 
 ---
 
-## 八、部署
+## 八、部署与测试方法
+
+### 8.1 部署地址（如实说明）
+
+**当前没有公网部署地址。** 课程环境仅提供本地运行与容器配置，未申请到公网主机；评审点名册中本项目标注为“未有效部署（占位）”，与实际一致。
+
+- 本地地址：`http://127.0.0.1:8000`（仅本机可访问，不算公网部署）
+- 容器 / Render 配置已就绪（见下），但**未实际部署、未取得公网可访问链接**
+- 试用自测报告中的截图可核验：地址栏为 `127.0.0.1:8000`
 
 本地：
 
@@ -162,6 +186,19 @@ docker run -p 8000:8000 openmrs-followup
 
 Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 `uvicorn app.main:app --host 0.0.0.0 --port $PORT`，健康检查路径 `/api/health`。
+
+### 8.2 测试方法（陌生人照着能跑）
+
+| 层次 | 命令 | 期望 |
+| --- | --- | --- |
+| 接口回归 | `pytest -q` | 23 passed |
+| 固定评估集 | `python harness/run_eval.py` | 26 / 26，写入 `harness/report.json` |
+| 模型调用核验 | 审计员登录 → 随访问答 → 提问 | 回答下方有模型名、耗时、请求编号；页面下方出现同编号日志 |
+| 业务闭环 | 医生生成交接单 → 护士确认 → 任务看板 | 草稿必须确认后才出现随访任务 |
+| 异常边界 | 空问题、4000 字长文本、越权确认 | 400 / 转人工 / 403，均不崩溃 |
+| 日志文件 | `tail logs/llm_calls.jsonl` | 每次真实调用一行 JSON，含 request_id 与 latency_ms |
+
+> 测试环境：Linux + Chromium + Python 3.13；模型为云端 OpenAI 兼容端点（公共演示）。以上均为接口层与页面层验证，不代表真实临床有效性。
 
 ---
 
@@ -184,7 +221,8 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 ## 十、已知不足
 
 - 数据为虚构种子数据，未接真实 OpenMRS 实例；只读 Adapter 尚未做真实 FHIR 联调。
-- 交接单生成为规则模板，当前未接入大模型，未做生成质量评测。
+- 随访问答已接入真实模型，但默认使用公共演示端点，**未做院内模型评测与并发压测**；模型不可用时降级为知识库原文。
+- **没有公网部署地址**，只有本地运行与容器配置；点名册中的“未有效部署（占位）”如实保留。
 - 未做真实用户 UAT、真实客户试点与生产上线；07–09 阶段只交付预案。
 - 任务提醒、超时升级、多站点组织权限尚未实现。
 - POC 令牌为明文演示账号，生产必须接入统一身份认证。

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from datetime import datetime
@@ -17,6 +18,8 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+os.environ.setdefault("LLM_ENABLED", "0")  # 固定评估集离线执行，模型调用另见 pytest
 
 from app.main import create_app  # noqa: E402
 

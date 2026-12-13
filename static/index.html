@@ -16,6 +16,7 @@
       </div>
     </div>
     <div class="auth">
+      <span id="llmChip" class="llm-chip">模型：检测中…</span>
       <select id="roleSelect" aria-label="选择演示角色">
         <option value="doctor">医生 · 周岚</option>
         <option value="nurse">随访护士 · 顾晓</option>
@@ -117,6 +118,19 @@
           <button class="btn primary" type="submit">提问</button>
         </form>
         <div id="qaAnswer" class="qa-answer hidden"></div>
+      </div>
+      <div class="panel" id="llmLogPanel" style="margin-top:16px">
+        <div class="panel-head">
+          <h2>模型调用日志</h2>
+          <span class="tag">审计员 / 管理员可见</span>
+        </div>
+        <p class="muted">每次真实调用都会写入 <code>logs/llm_calls.jsonl</code>：请求编号、模型、耗时与返回摘要，供“智能体是否真的在调用模型”核验。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>请求编号</th><th>模型</th><th>耗时</th><th>状态</th><th>问题 / 返回摘要</th></tr></thead>
+            <tbody id="llmLogBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>

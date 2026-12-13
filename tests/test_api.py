@@ -170,3 +170,53 @@ def test_qa_returns_sourced_answer(client):
 
 def test_missing_visit_returns_404(client):
     assert client.post("/api/visits/not-exist/handover", headers=auth(client, "doctor")).status_code == 404
+
+
+# ---------- 真实模型调用与降级 ----------
+
+def test_llm_status_exposes_provider(client):
+    data = client.get("/api/llm/status", headers=auth(client, "doctor")).json()
+    assert data["enabled"] is False  # conftest 关闭调用，保证离线可复现
+    assert data["provider"] and data["model"]
+
+
+def test_qa_red_line_never_calls_model(client, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise AssertionError("红线问题不应调用模型")
+    monkeypatch.setattr(client.app.state.llm, "chat", boom)
+    data = client.post("/api/qa", headers=auth(client, "nurse"),
+                       json={"question": "氨氯地平剂量要不要调整？"}).json()
+    assert data["escalated"] is True
+    assert data["llm"]["used"] is False
+
+
+def test_qa_llm_success_reports_request_id(client, monkeypatch):
+    monkeypatch.setattr(client.app.state.llm, "chat", lambda *a, **k: {
+        "ok": True, "request_id": "llm-test0001", "latency_ms": 3210,
+        "content": "每日固定时间测量并记录家庭血压，复诊时携带记录。", "model": "test-model"})
+    monkeypatch.setattr(client.app.state.llm, "enabled", True)
+    data = client.post("/api/qa", headers=auth(client, "nurse"),
+                       json={"question": "高血压患者家庭血压怎么记录？"}).json()
+    assert data["llm"]["used"] is True
+    assert data["llm"]["request_id"] == "llm-test0001"
+    assert data["llm"]["latency_ms"] == 3210
+    assert data["sources"][0]["doc"] == "高血压随访要点"
+
+
+def test_qa_llm_failure_falls_back_to_kb(client, monkeypatch):
+    monkeypatch.setattr(client.app.state.llm, "chat", lambda *a, **k: {
+        "ok": False, "request_id": "llm-test0002", "latency_ms": 60000,
+        "error": "模型调用失败，已降级到知识库原文"})
+    monkeypatch.setattr(client.app.state.llm, "enabled", True)
+    data = client.post("/api/qa", headers=auth(client, "nurse"),
+                       json={"question": "高血压患者家庭血压怎么记录？"}).json()
+    assert data["llm"]["used"] is False
+    assert data["escalated"] is False
+    assert "家庭血压" in data["answer"]
+
+
+def test_llm_logs_only_for_auditor(client):
+    assert client.get("/api/llm/logs", headers=auth(client, "doctor")).status_code == 403
+    data = client.get("/api/llm/logs", headers=auth(client, "auditor")).json()
+    assert "items" in data
+

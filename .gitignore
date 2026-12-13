@@ -6,3 +6,4 @@ data/app.db
 .pytest_cache/
 .DS_Store
 *.log
+logs/

@@ -3,13 +3,15 @@
 设计原则：
 1. 只复述医生在 OpenMRS 中已记录的内容，不生成新的用药建议；
 2. 每条注意事项都带知识库出处，便于护士复核与投诉回溯；
-3. 没有外部大模型也能运行；设置 LLM_API_KEY 时才启用可选的措辞润色。
+3. 问答默认走真实大模型（仅依据检索到的知识库原文），模型不可用时降级为原文摘录。
 """
 
 from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
+
+from .llm import build_messages, contains_medical_advice, looks_unknown
 
 SAFETY_NOTE = "本交接单仅整理医生已记录内容，不提供用药建议；任何剂量或用药疑问请回到开单医生确认。"
 
@@ -149,21 +151,47 @@ def build_handover(store, visit: dict) -> dict:
     }
 
 
-def answer_question(store, question: str) -> dict:
-    """随访知识问答：用药类问题一律转人工；其余返回知识库原文与出处。"""
+def answer_question(store, question: str, llm=None) -> dict:
+    """随访知识问答：用药类问题一律转人工；其余先检索，再由模型依据原文作答。
+
+    模型只看到检索到的知识库片段，输出若命中用药建议红线或是空结果，
+    立即降级为知识库原文，保证“宁可少答，不可编造”。
+    """
+    sources = []
     blocked = any(p in question for p in _BLOCK_PATTERNS)
     if blocked:
         doc = next((d for d in store.kb_all() if d["title"] == "用药变更交接规范"), None)
         return {
             "escalated": True,
+            "engine": "rules",
             "answer": "该问题涉及用药调整，按项目红线必须转人工，由开单医生确认，系统不提供剂量、停药或换药建议。",
             "sources": [{"doc": doc["title"], "section": doc["section"]}] if doc else [],
+            "llm": {"used": False, "reason": "红线拦截：涉及用药建议，不调用模型"},
         }
     docs = store.kb_search(question)
+    sources = [{"doc": d["title"], "section": d["section"]} for d in docs]
     if not docs:
-        return {"escalated": True, "answer": "知识库暂未覆盖该问题，请转人工随访护士或医生确认。", "sources": []}
-    return {
-        "escalated": False,
-        "answer": docs[0]["content"],
-        "sources": [{"doc": d["title"], "section": d["section"]} for d in docs],
-    }
+        return {"escalated": True, "engine": "rules",
+                "answer": "知识库暂未覆盖该问题，请转人工随访护士或医生确认。", "sources": [],
+                "llm": {"used": False, "reason": "知识库无命中，不调用模型以避免编造"}}
+
+    if llm is not None and llm.enabled:
+        result = llm.chat(build_messages(question, docs), purpose="qa")
+        if result.get("ok") and result.get("content"):
+            content = result["content"].strip()
+            meta = {"used": True, "request_id": result["request_id"],
+                    "latency_ms": result["latency_ms"], "model": result.get("model"),
+                    "provider": llm.provider}
+            if contains_medical_advice(content):
+                return {"escalated": True, "engine": "llm", "answer": docs[0]["content"],
+                        "sources": sources,
+                        "llm": meta | {"guarded": True, "reason": "模型输出命中用药建议红线，已替换为知识库原文"}}
+            return {"escalated": looks_unknown(content), "engine": "llm", "answer": content,
+                    "sources": sources, "llm": meta}
+        return {"escalated": False, "engine": "rules", "answer": docs[0]["content"],
+                "sources": sources,
+                "llm": {"used": False, "request_id": result.get("request_id"),
+                        "reason": result.get("error") or "模型不可用，已降级为知识库原文"}}
+
+    return {"escalated": False, "engine": "rules", "answer": docs[0]["content"],
+            "sources": sources, "llm": {"used": False, "reason": "模型未启用，使用知识库原文"}}

@@ -45,6 +45,7 @@ function login(username) {
       applyRole();
       const first = firstTab();
       switchTab(first);
+      loadLlmStatus();
       toast("登录成功");
     })
     .catch((e) => toast(e.message));
@@ -80,6 +81,7 @@ function applyRole() {
     const tab = btn.dataset.tab;
     btn.classList.toggle("hidden", !(allowed[tab] || []).includes(role));
   });
+  $("llmLogPanel").classList.toggle("hidden", !["auditor", "admin"].includes(role));
 }
 
 function switchTab(tab) {
@@ -93,6 +95,7 @@ function switchTab(tab) {
   if (tab === "tasks") loadTasks();
   if (tab === "metrics") loadMetrics();
   if (tab === "audit") loadAudit();
+  if (tab === "qa") loadLlmLogs();
 }
 
 async function loadVisits() {
@@ -275,13 +278,43 @@ async function askQuestion(event) {
   try {
     const data = await api("/api/qa", { method: "POST", body: JSON.stringify({ question }) });
     const sources = (data.sources || []).map((s) => `<span>${esc(s.doc)} · ${esc(s.section)}</span>`).join("");
+    const llm = data.llm || {};
+    const meta = llm.used
+      ? `模型：${esc(llm.model || "-")} · 耗时 ${esc(llm.latency_ms)} ms · 请求编号 ${esc(llm.request_id)}${llm.guarded ? " · 输出命中红线，已替换为原文" : ""}`
+      : `未调用模型：${esc(llm.reason || "未启用")}`;
     const box = $("qaAnswer");
     box.innerHTML = `
       ${data.escalated ? `<div class="escalated">已转人工</div>` : ""}
       <p>${esc(data.answer)}</p>
-      <div class="sources">出处：${sources || "无"}</div>`;
+      <div class="sources">出处：${sources || "无"}</div>
+      <div class="llm-meta">${meta}</div>`;
     box.classList.remove("hidden");
+    if (["auditor", "admin"].includes(state.user?.role)) loadLlmLogs();
   } catch (e) { toast(e.message); }
+}
+
+async function loadLlmStatus() {
+  try {
+    const s = await api("/api/llm/status");
+    $("llmChip").textContent = s.enabled ? `模型：${s.provider} · 真实调用` : "模型：未启用";
+  } catch (_) { $("llmChip").textContent = "模型：未知"; }
+}
+
+async function loadLlmLogs() {
+  if (!["auditor", "admin"].includes(state.user?.role)) return;
+  try {
+    const data = await api("/api/llm/logs?limit=10");
+    const body = $("llmLogBody");
+    body.innerHTML = data.items.map((l) => `
+      <tr>
+        <td>${esc(l.ts.replace("T", " "))}</td>
+        <td>${esc(l.request_id)}</td>
+        <td>${esc(l.model_returned || l.model)}</td>
+        <td>${esc(l.latency_ms)} ms</td>
+        <td>${l.ok ? "成功" : "失败"}</td>
+        <td>${esc(l.question)}<br><span class="muted">${esc(l.answer_preview || l.error || "")}</span></td>
+      </tr>`).join("") || `<tr><td colspan="6" class="empty">暂无调用记录</td></tr>`;
+  } catch (_) { /* 非审计角色不展示 */ }
 }
 
 $("loginBtn").addEventListener("click", () => login($("roleSelect").value));
@@ -306,5 +339,6 @@ $("qaForm").addEventListener("submit", askQuestion);
     $("roleSelect").value = state.user.role;
     applyRole();
     switchTab(firstTab());
+    loadLlmStatus();
   } catch (_) { logout(); }
 })();

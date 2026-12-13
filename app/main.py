@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .agent import answer_question, build_handover
+from .llm import LLMClient
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,9 +25,10 @@ ROLE_NAMES = {
 
 
 def create_app(db_path: str | None = None) -> FastAPI:
-    app = FastAPI(title="OpenMRS 就诊记录与随访交接", version="0.1.0")
+    app = FastAPI(title="OpenMRS 就诊记录与随访交接", version="0.2.0")
     store = Store(db_path)
     app.state.store = store
+    app.state.llm = LLMClient()
 
     def current_user(
         request: Request,
@@ -183,14 +185,25 @@ def create_app(db_path: str | None = None) -> FastAPI:
         question = (payload.get("question") or "").strip()
         if not question:
             raise HTTPException(status_code=400, detail="问题不能为空")
-        result = answer_question(store, question)
+        result = answer_question(store, question, app.state.llm)
+        used = result.get("llm", {}).get("used")
         store.audit(user["username"], user["role"], "ask_kb", "kb", "-",
-                    f"{question[:60]}；转人工={result['escalated']}")
+                    f"{question[:60]}；转人工={result['escalated']}；模型调用={used}")
         return result
+
+    @app.get("/api/llm/status")
+    def llm_status(user: dict = Depends(current_user)) -> dict:
+        return app.state.llm.status()
+
+    @app.get("/api/llm/logs")
+    def llm_logs(limit: int = 20, user: dict = Depends(roles("auditor", "admin"))) -> dict:
+        items = app.state.llm.logs(limit)
+        return {"items": items, "total": len(items)}
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "service": "openmrs-visit-followup", "simulated": True}
+        return {"status": "ok", "service": "openmrs-visit-followup", "simulated": True,
+                "llm_enabled": app.state.llm.enabled, "llm_provider": app.state.llm.provider}
 
     # ---------- 前端 ----------
     @app.get("/", include_in_schema=False)
