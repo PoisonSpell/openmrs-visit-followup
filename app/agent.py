@@ -186,8 +186,10 @@ def answer_question(store, question: str, llm=None) -> dict:
                 return {"escalated": True, "engine": "llm", "answer": docs[0]["content"],
                         "sources": sources,
                         "llm": meta | {"guarded": True, "reason": "模型输出命中用药建议红线，已替换为知识库原文"}}
-            return {"escalated": looks_unknown(content), "engine": "llm", "answer": content,
-                    "sources": sources, "llm": meta}
+            if looks_unknown(content):
+                return {"escalated": True, "engine": "llm", "answer": content, "sources": [],
+                        "llm": meta | {"reason": "模型判定资料未覆盖，已转人工"}}
+            return {"escalated": False, "engine": "llm", "answer": content, "sources": sources, "llm": meta}
         return {"escalated": False, "engine": "rules", "answer": docs[0]["content"],
                 "sources": sources,
                 "llm": {"used": False, "request_id": result.get("request_id"),
