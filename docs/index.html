@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="OpenMRS 就诊记录与随访交接 · FDE 九阶段实训项目评审站" />
+<title>OpenMRS 就诊记录与随访交接 · 项目评审站</title>
+<style>
+  :root{--ink:#102a2e;--muted:#5b6f72;--line:#dce8e6;--teal:#0f766e;--teal2:#14b8a6;--wash:#f3f8f7;--amber:#b45309;--red:#b91c1c}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f6faf9;line-height:1.7}
+  a{color:var(--teal);text-decoration:none} a:hover{text-decoration:underline}
+  header{background:linear-gradient(135deg,#0b3b3a,#0f766e 55%,#14b8a6);color:#fff;padding:54px 24px 46px}
+  .wrap{max-width:1080px;margin:0 auto}
+  .badge{display:inline-block;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 12px;font-size:13px;letter-spacing:.04em}
+  h1{font-size:36px;line-height:1.3;margin:16px 0 10px}
+  .sub{opacity:.92;max-width:760px;font-size:16px}
+  .meta{margin-top:18px;font-size:14px;opacity:.92}
+  .meta span{margin-right:18px}
+  main{max-width:1080px;margin:0 auto;padding:0 24px 60px}
+  section{margin-top:36px}
+  h2{font-size:22px;margin:0 0 12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
+  .grid{display:grid;gap:16px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .kpi{font-size:32px;font-weight:700;color:var(--teal)}
+  .kpi small{font-size:13px;color:var(--muted);font-weight:400}
+  .tag{display:inline-block;font-size:12px;border-radius:999px;padding:2px 10px;background:#e6f4f1;color:#0f766e;margin:2px 6px 2px 0}
+  .tag.warn{background:#fef3c7;color:#92400e}
+  .tag.red{background:#fee2e2;color:#991b1b}
+  ul{margin:8px 0 0;padding-left:20px}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+  .flow b{background:#e6f4f1;color:#0f5f59;border-radius:8px;padding:6px 10px;font-weight:600}
+  .shot{width:100%;border:1px solid var(--line);border-radius:10px;display:block}
+  .cap{font-size:12px;color:var(--muted);margin-top:6px}
+  .demo{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed var(--line);padding:9px 0;font-size:14px}
+  .row:last-child{border-bottom:0}
+  .row span:first-child{color:var(--muted);min-width:96px}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;font-size:14px;color:#78350f}
+  footer{border-top:1px solid var(--line);margin-top:44px;padding-top:18px;font-size:13px;color:var(--muted)}
+  code{background:#eef5f3;border-radius:5px;padding:1px 5px;font-size:.92em}
+  @media(max-width:820px){.g3,.g2{grid-template-columns:1fr}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="badge">AI 开源课程 · FDE 九阶段实训</span>
+    <h1>OpenMRS 就诊记录与随访交接</h1>
+    <p class="sub">把医生已经写在 encounter 里的诊断、用药变化和随访计划，整理成结构化、可追溯、必须经护士复核的随访交接单，再自动生成随访任务并全程留痕。</p>
+    <div class="meta">
+      <span>余鹏飞 · f25011143 · f250117</span>
+      <span>FastAPI + SQLite + 规则引擎 + 真实模型调用</span>
+      <span>2026-12-14</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="grid g3">
+    <div class="card"><div class="kpi">23 <small>条 pytest 全部通过</small></div></div>
+    <div class="card"><div class="kpi">26 / 26 <small>Harness 评估用例</small></div></div>
+    <div class="card"><div class="kpi">8 <small>条脱敏就诊记录</small></div></div>
+  </section>
+
+  <section class="card">
+    <h2>为什么做这件事</h2>
+    <p>触发事件 EV-01：医生把氨氯地平从 5mg 调整为 10mg，但打印给随访组的交接单仍是旧方案；3 天后护士按旧剂量宣教，患者头晕复诊，家属投诉“随访和医生说的不一样”。</p>
+    <p>根因不是缺一个 AI，而是交接那一刻没有唯一口径、没有留痕：随访计划停在自由文本里，交接靠打印单和微信群，建单平均延迟 1.6 天，信息缺失导致重复确认 2.1 次/例，投诉无法回溯。</p>
+    <div class="flow">
+      <b>OpenMRS 只读</b>→<b>脱敏适配</b>→<b>交接单生成</b>→<b>护士复核</b>→<b>随访任务</b>→<b>审计留痕</b>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="card">
+      <h2>关键设计取舍</h2>
+      <ul>
+        <li><b>只读，不写回</b>：不改生产库，MVP 用 SQLite 保存交接单与任务。</li>
+        <li><b>人工确认是强制关卡</b>：Agent 只出草稿，护士确认后才建任务。</li>
+        <li><b>来源可追溯</b>：每条注意事项带知识库文档与章节，交接单带 encounter 引用。</li>
+        <li><b>不提供用药建议</b>：只复述医生已记录的用药变化；命中剂量/停药/换药即转人工。</li>
+        <li><b>模型只做改写</b>：先检索知识库，再让模型基于原文回答；资料未覆盖时明确转人工。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>演示交接单（静态示例）</h2>
+      <div class="row"><span>就诊</span><span>V-20261110-01 · MRN-2026-0917</span></div>
+      <div class="row"><span>诊断</span><span>高血压 3 级（很高危）、2 型糖尿病</span></div>
+      <div class="row"><span>用药变化</span><span>氨氯地平 5mg → 10mg（医生已记录）</span></div>
+      <div class="row"><span>随访日期</span><span>2026-11-24</span></div>
+      <div class="row"><span>风险等级</span><span><span class="tag red">高危</span><span class="tag">已复核</span></span></div>
+      <div class="row"><span>来源</span><span>Encounter note · 高血压随访要点 · 用药变更交接规范</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>界面与测试证据</h2>
+    <div class="grid g2">
+      <div><img class="shot" src="./assets/handover.png" alt="交接单界面" /><div class="cap">证据_S2-1 生成结构化交接单：诊断、用药变化、随访日期、来源齐全</div></div>
+      <div><img class="shot" src="./assets/qa.png" alt="模型问答界面" /><div class="cap">证据_S3-1 真实模型调用：页面显示模型、耗时、请求编号与出处</div></div>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="card">
+      <h2>验证结果（接口层模拟）</h2>
+      <div class="row"><span>pytest</span><span>23 passed</span></div>
+      <div class="row"><span>Harness</span><span>26 / 26 通过</span></div>
+      <div class="row"><span>模型</span><span>云端 OpenAI 兼容端点，真实调用并落日志</span></div>
+      <div class="row"><span>边界</span><span>空输入 400；资料未覆盖转人工；越权 403</span></div>
+    </div>
+    <div class="card">
+      <h2>已知局限</h2>
+      <ul>
+        <li>未接真实 OpenMRS 实例，端到端用构造样本验证。</li>
+        <li>基线样本偏小（9 分钟/1.6 天/2.1 次均待复核）。</li>
+        <li>未做真实用户 UAT 与生产上线，07–09 阶段仅交付预案。</li>
+        <li>POC 令牌为明文演示账号，生产必须接入统一身份认证。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="note"><b>部署说明：</b>本页是 GitHub Pages 静态评审站，用于展示项目说明、测试结论与交付文档。<b>交互式 MVP 的后端（FastAPI + SQLite + 模型调用）尚未部署到公网</b>，需按 README 在本地或容器中运行；静态站不能代替在线演示，报告中已如实记录。</div>
+  </section>
+
+  <section class="card">
+    <h2>交付文档</h2>
+    <ul>
+      <li><a href="./测试报告/自测报告_f25011143_余鹏飞.docx">自测报告（8 方面 22 条用例，含截图与签名待办）</a></li>
+      <li><a href="./测试报告/互测报告_f25011143_余鹏飞_王嘉铭.docx">互测报告（王嘉铭 · 商品上架与资料审核）</a></li>
+      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup">GitHub 仓库与源码</a> · <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/技术博客.md">技术博客</a></li>
+      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/00-作业总览与评分对照.md">作业总览与评分对照</a> · <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/05-方案设计与测试评估.md">方案设计与测试评估</a></li>
+    </ul>
+  </section>
+
+  <footer>
+    课程模拟数据声明：机构、人物、患者、指标均为虚构，不含真实患者信息；所有“通过/达标”均为接口层模拟验证，不代表真实客户验收或生产上线。 · MIT License
+  </footer>
+</main>
+</body>
+</html>
