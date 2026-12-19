@@ -208,6 +208,15 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 
 > 静态站与报告均在仓库 `docs/` 下；报告中的“审核结论”“本人手写签名”“被测人签字”按规范留空，需本人与对方完成，未代签。
 
+### 8.4 测试证据与协作记录
+
+| 证据 | 链接 |
+| --- | --- |
+| 测试与模型调用证据索引 | [docs/测试记录与证据索引.md](docs/测试记录与证据索引.md) |
+| 测试证据 Issue | https://github.com/PoisonSpell/openmrs-visit-followup/issues/1 |
+| PR / Issue 截图 | [docs/PR与Issue截图/](docs/PR与Issue截图/) |
+| Pull Request | 见仓库 Pull requests（标题含“测试证据与 PR/Issue 截图”） |
+
 ---
 
 ## 九、课程交付索引
