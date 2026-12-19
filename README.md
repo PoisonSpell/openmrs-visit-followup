@@ -215,7 +215,7 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 | 测试与模型调用证据索引 | [docs/测试记录与证据索引.md](docs/测试记录与证据索引.md) |
 | 测试证据 Issue | https://github.com/PoisonSpell/openmrs-visit-followup/issues/1 |
 | PR / Issue 截图 | [docs/PR与Issue截图/](docs/PR与Issue截图/) |
-| Pull Request | 见仓库 Pull requests（标题含“测试证据与 PR/Issue 截图”） |
+| Pull Request | https://github.com/PoisonSpell/openmrs-visit-followup/pull/2 |
 
 ---
 
