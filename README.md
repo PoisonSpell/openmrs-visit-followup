@@ -112,8 +112,11 @@ export LLM_ENABLED="1"         # 设为 0 可强制关闭模型调用
 | POST | `/api/handovers/{id}/reject` | 退回草稿（必须填原因） |
 | GET | `/api/tasks`、`PATCH /api/tasks/{id}` | 任务看板与状态流转 |
 | GET | `/api/audit`、`/api/metrics` | 审计与指标 |
+| GET | `/api/kb` | 随访知识库条目 |
 | POST | `/api/qa` | 有出处问答 / 用药问题转人工 |
+| GET | `/api/llm/status`、`/api/llm/logs` | 模型状态；调用日志仅审计员/管理员可读 |
 | GET | `/api/skills` | Agent / Skill 契约清单（供评审与测试核查） |
+| GET | `/api/me` | 当前登录用户 |
 | GET | `/api/health` | 健康检查 |
 
 ### Agent 与 Skill 划分
