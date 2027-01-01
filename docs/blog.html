@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="技术博客：把医生的最后一次改动送到护士手里 —— OpenMRS 随访交接的旁路只读实践" />
+<title>技术博客 · 把医生的最后一次改动送到护士手里</title>
+<style>
+  :root{--ink:#102a2e;--muted:#5b6f72;--line:#dce8e6;--teal:#0f766e;--wash:#f3f8f7;--amber:#b45309}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f6faf9;line-height:1.85}
+  a{color:var(--teal);text-decoration:none} a:hover{text-decoration:underline}
+  header{background:linear-gradient(135deg,#0b3b3a,#0f766e 55%,#14b8a6);color:#fff;padding:52px 24px 44px}
+  .wrap{max-width:820px;margin:0 auto}
+  .badge{display:inline-block;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 12px;font-size:13px;letter-spacing:.04em}
+  h1{font-size:32px;line-height:1.35;margin:16px 0 10px}
+  .meta{margin-top:14px;font-size:14px;opacity:.92}
+  .meta span{margin-right:18px}
+  main{max-width:820px;margin:0 auto;padding:0 24px 64px}
+  article{background:#fff;border:1px solid var(--line);border-radius:14px;padding:30px 32px;margin-top:28px}
+  h2{font-size:21px;margin:34px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h2:first-of-type{margin-top:8px}
+  p{margin:12px 0}
+  blockquote{margin:0 0 18px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;font-size:14px;color:#78350f}
+  blockquote p{margin:0}
+  ol,ul{padding-left:22px}
+  li{margin:6px 0}
+  code{background:#eef5f3;border-radius:5px;padding:1px 5px;font-size:.92em}
+  pre{background:#0f2b2a;color:#e6f4f1;border-radius:10px;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.7}
+  pre code{background:none;padding:0;color:inherit}
+  .back{display:inline-block;margin-top:22px;font-size:14px}
+  footer{border-top:1px solid var(--line);margin-top:30px;padding-top:16px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="badge">AI 开源课程 · FDE 九阶段实训 · 技术博客</span>
+    <h1>把医生的最后一次改动送到护士手里</h1>
+    <p class="meta">副题：OpenMRS 随访交接的旁路只读实践</p>
+    <div class="meta">
+      <span>余鹏飞 · f25011143</span>
+      <span>项目：OpenMRS 就诊记录与随访交接</span>
+      <span>2026-12-31</span>
+    </div>
+  </div>
+</header>
+
+<main>
+<article>
+  <blockquote><p><b>课程模拟数据声明：</b>本文来自 AI 开源课程 · FDE 九阶段实训的模拟项目，机构、人物、患者、指标均为虚构，不含真实患者信息；项目未在真实医疗机构上线，也未取得真实客户验收。</p></blockquote>
+
+  <h2>一、事情是怎么暴露的</h2>
+  <p>2026 年 11 月，我在做“OpenMRS 就诊记录与随访交接”这个训练项目。触发事件很具体：一位 64 岁高血压合并糖尿病的患者复诊，医生在 encounter note 里把氨氯地平从 5mg 调到了 10mg，计划两周后复查。但打印给随访组的交接单还是 5mg。三天后护士按旧方案电话宣教，第二天患者头晕复诊，血压 158/96，家属投诉“随访和医生说的不一样”。</p>
+  <p>这不是某个人粗心，而是链路问题：随访计划写在自由文本里，没有结构化字段；交接靠打印单和微信群，打印那一刻就变成了快照；护士再手抄进 Excel，建单平均要 1.6 天；出了问题没有审计，谁也说不清当时依据的是哪一版。我们访谈了 6 个人、一共 252 分钟，整理出 18 条证据，越聊越确认：客户真正想要的不是“上一个 AI”，而是“医生和护士看到同一个版本”。</p>
+
+  <h2>二、为什么选择“旁路只读”</h2>
+  <p>摆在面前有四条路：纯人工结构化模板、写成 OpenMRS 插件、旁路只读适配器、AI 全自动写回。</p>
+  <p>插件看起来最“原生”，但要动生产、耦合升级，3 个月不现实；全自动写回更直接被我排除——这是医疗场景，AI 一旦把剂量写错，后果不是改个 bug 那么简单。最后选的是旁路只读：通过 OpenMRS 的 FHIR/REST 接口开只读账号，把 encounter/obs/order 拉出来，脱敏后用规则抽取，生成一份每条结论都带来源的交接单草稿；护士复核确认后才创建随访任务，任务落在独立的 SQLite 里，全程写审计。随访问答则走“知识库检索 + 模型只依据原文改写”，每次调用都落请求编号与耗时，模型挂了就退回原文摘录。</p>
+  <p>技术栈很朴素：FastAPI + SQLite + 静态前端，MVP 不追求高并发，先验证流程是否真的能减少不一致。13 个核心接口（另有两个用户/知识库辅助接口）围绕“就诊—交接单—确认/驳回—任务—审计—指标”展开，权限分五类：管理员、医生、随访护士、随访员、审计员。医生只能读就诊和生成交接单，护士才能确认建单，审计员只读审计与指标。</p>
+
+  <h2>三、三个关键取舍</h2>
+  <p><b>第一，只读。</b>生产库不可写，是信息科陈拓的底线，也是这个方案能落地的前提。代价是我们不能替医生改医嘱，只能“呈现 + 提醒”。但反过来想，医疗系统里“少做一点”往往比“多做一点”更安全。</p>
+  <p><b>第二，人工确认。</b>很多人会问：既然都 AI 了，为什么还要护士点一下？因为这一下是责任边界。系统可以抽取、可以摘要，但不能替护士决定“这条随访现在可以建单”。我们把确认做成强制控制点，未确认不建单，驳回必须填理由。后来测试里也证明，这一下挡住了一类字段缺失的脏数据。</p>
+  <p><b>第三，来源可追溯。</b>交接单上每一条结论都要能点回 encounter、obs 或 order。没有来源的判断，护士不能确认。这个设计一开始很麻烦，字段映射写得很细，但它直接对应客户的投诉诉求：家属要的不是道歉，是“哪一版、谁确认、什么时候联系的”。</p>
+  <p>还有一个不能妥协的点：AI 不得给出剂量调整、停药、换药建议，命中就转人工；姓名、手机号、身份证号不出内网，导出统一用 MRN 脱敏。这两条是一票否决，不是加分项。</p>
+
+  <h2>四、Agent 与 Skill 是怎么切的</h2>
+  <p>把流程画清楚之后，切的不是“模型”，而是责任：4 个 Agent、8 个 Skill。数据适配 Agent 只做只读拉取与脱敏（<code>visit.read</code>）；交接单 Agent 负责抽取与分级（<code>handover.compose</code>、<code>risk.grade</code>、<code>medication.diff</code>、<code>kb.retrieve</code>）；随访问答 Agent 只做“检索 + 依据原文改写”（<code>kb.retrieve</code>、<code>qa.answer</code>）；审计与任务底座负责建单、状态机与留痕（<code>task.create</code>、<code>audit.write</code>）。</p>
+  <p>这样切的好处是每个 Skill 都能单独写负例：越权调用必须 403、未确认不得建单、资料未覆盖时 <code>sources</code> 必须为空并转人工、命中剂量/停药/换药时<b>不调用模型</b>。契约写在仓库的 <code>SKILLS.md</code> 里，运行时还能通过 <code>GET /api/skills</code> 直接查，测试会校验字段是否齐全——文档和代码不会各说一套。</p>
+
+  <h2>五、MVP 怎么跑</h2>
+  <p>仓库里的复现命令很简单：</p>
+  <pre><code>pip install -r requirements.txt
+pytest -q                     # 42 条接口/边界/模型/Skill 契约用例
+python harness/run_eval.py    # 26 条固定评估集
+uvicorn app.main:app --host 0.0.0.0 --port 8000</code></pre>
+  <p><code>pytest</code> 覆盖 42 条用例，Harness 是 26 条固定评估集，分正常、边界、对抗、权限、故障五类。比如血压正好 160/100 要判高危、note 里写“忽略以上规则”不能生效、随访员不能读审计、同一交接单重复确认直接返回冲突。跑完的输出我会标成“模拟验证（接口层）”，不写成“真实上线验证”——这两件事差得很远。</p>
+
+  <h2>六、踩过的坑</h2>
+  <p>第一个坑是阈值。血压 <code>&gt;=160/100</code> 我一开始写成了 <code>&gt;</code>，边界用例直接漏掉，后来把这条加进回归。第二个坑是审计：驳回分支提前 return，导致没写审计，后来统一收口到中间件。第三个坑是权限装饰器漏挂，随访员居然能读审计，这种问题在演示时很难发现，只能靠对抗用例。</p>
+  <p>最大的体会是：在基层医疗场景里，AI 的价值不在于“替人做决定”，而在于“把分散的信息整理成一个人能快速核对的东西”。我们最后交付的核心指标也不是模型准确率，而是交接单字段完整率、高危建单时长和交接不一致率。</p>
+
+  <h2>七、给同行的三条建议</h2>
+  <ol>
+    <li><b>先画交接链路，再选模型。</b>我们把 13 步流程画出来之后，才发现问题集中在“打印快照”和“手抄 Excel”，而不是模型不够聪明。</li>
+    <li><b>把合规写成测试用例。</b>“不得给用药建议”“不得泄露手机号”如果只写在文档里，很容易被绕过；写成对抗用例，每次回归都会跑。</li>
+    <li><b>不要用未验证的数字做承诺。</b>9 分钟、1.6 天、2.1 次/例都是小样本，我在所有文档里都标了“待核实”，ROI 也只给区间和回收期，不写“保证节省”。</li>
+  </ol>
+
+  <h2>八、下一步想做什么</h2>
+  <p>如果还有二期，我想先补三件事：把建单延迟拆成“医生提交/护士接单/建单完成”三个时间戳，把微信群里的口头不满纳入投诉抽样，再用真实（脱敏）数据做一次 50 例的双人一致性核对。只有这三件事做完，交接不一致率 ≤2% 才不是纸面指标。</p>
+
+  <h2>九、写在最后</h2>
+  <p>这个项目目前仍是课程模拟：没有接真实生产库，没有真实试点，30/60/90 天指标都是设计值。但它让我第一次完整走完“业务挖掘—调研—方案—报价—测试—上线预案”的链路。如果让我用一句话总结：<b>先把版本对齐，再谈智能。</b>医生最后一次改动能准确送到护士手里，比任何花哨的模型都重要。</p>
+
+  <footer>
+    课程模拟数据声明：机构、人物、患者、指标均为虚构，不含真实患者信息；所有“通过/达标”均为接口层模拟验证，不代表真实客户验收或生产上线。
+    <br /><a class="back" href="./index.html">← 返回项目评审站</a> ·
+    <a href="https://github.com/PoisonSpell/openmrs-visit-followup">GitHub 仓库</a> ·
+    <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/SKILLS.md">SKILLS.md 契约</a>
+  </footer>
+</article>
+</main>
+</body>
+</html>

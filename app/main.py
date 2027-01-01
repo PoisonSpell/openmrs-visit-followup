@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .agent import answer_question, build_handover
 from .llm import LLMClient
+from .skills import skill_catalog
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -194,6 +195,11 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.get("/api/llm/status")
     def llm_status(user: dict = Depends(current_user)) -> dict:
         return app.state.llm.status()
+
+    @app.get("/api/skills")
+    def skills(user: dict = Depends(current_user)) -> dict:
+        """返回 Agent / Skill 契约，供评审与测试核查。"""
+        return skill_catalog()
 
     @app.get("/api/llm/logs")
     def llm_logs(limit: int = 20, user: dict = Depends(roles("auditor", "admin"))) -> dict:

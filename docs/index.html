@@ -60,9 +60,9 @@
 
 <main>
   <section class="grid g3">
-    <div class="card"><div class="kpi">23 <small>条 pytest 全部通过</small></div></div>
+    <div class="card"><div class="kpi">42 <small>条 pytest 全部通过</small></div></div>
     <div class="card"><div class="kpi">26 / 26 <small>Harness 评估用例</small></div></div>
-    <div class="card"><div class="kpi">8 <small>条脱敏就诊记录</small></div></div>
+    <div class="card"><div class="kpi">4 / 8 <small>个 Agent / Skill</small></div></div>
   </section>
 
   <section class="card">
@@ -97,6 +97,24 @@
   </section>
 
   <section class="card">
+    <h2>Agent 与 Skill 划分</h2>
+    <p>系统由 4 个 Agent 与 8 个 Skill 组成，Skill 是 Agent 之间唯一允许的调用面；契约写在仓库 <code>SKILLS.md</code>，运行时可通过 <code>GET /api/skills</code> 直接核验。</p>
+    <div class="grid g2">
+      <div>
+        <div class="row"><span>数据适配</span><span><code>visit.read</code></span></div>
+        <div class="row"><span>交接单</span><span><code>handover.compose</code> · <code>risk.grade</code> · <code>medication.diff</code> · <code>kb.retrieve</code></span></div>
+        <div class="row"><span>随访问答</span><span><code>kb.retrieve</code> · <code>qa.answer</code></span></div>
+        <div class="row"><span>审计与任务</span><span><code>task.create</code> · <code>audit.write</code></span></div>
+      </div>
+      <div>
+        <p><b>负例边界（已写成测试）</b></p>
+        <div><span class="tag warn">越权 → 403</span><span class="tag warn">未确认不建单</span><span class="tag warn">资料未覆盖 → 转人工</span><span class="tag red">剂量/停药/换药 → 不调用模型</span><span class="tag">驳回必须填原因</span></div>
+        <p style="margin-top:12px"><a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/SKILLS.md">查看 SKILLS.md 契约（输入输出 / 权限 / 代码位置）</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>界面与测试证据</h2>
     <div class="grid g2">
       <div><img class="shot" src="./assets/handover.png" alt="交接单界面" /><div class="cap">证据_S2-1 生成结构化交接单：诊断、用药变化、随访日期、来源齐全</div></div>
@@ -107,7 +125,7 @@
   <section class="grid g2">
     <div class="card">
       <h2>验证结果（接口层模拟）</h2>
-      <div class="row"><span>pytest</span><span>23 passed</span></div>
+      <div class="row"><span>pytest</span><span>42 passed</span></div>
       <div class="row"><span>Harness</span><span>26 / 26 通过</span></div>
       <div class="row"><span>模型</span><span>云端 OpenAI 兼容端点，真实调用并落日志</span></div>
       <div class="row"><span>边界</span><span>空输入 400；资料未覆盖转人工；越权 403</span></div>
@@ -130,7 +148,7 @@
   <section class="card">
     <h2>协作与测试证据</h2>
     <ul>
-      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/issues/1">Issue #1：23 条 pytest、26 条 Harness 与模型真实调用记录</a></li>
+      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/issues/1">Issue #1：测试证据、Harness 与模型真实调用记录</a></li>
       <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/pull/2">PR #2：补充测试证据与 PR/Issue 截图</a></li>
       <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/测试记录与证据索引.md">测试记录与证据索引（模型调用日志、负例拒答、审计）</a></li>
     </ul>
@@ -141,7 +159,8 @@
     <ul>
       <li><a href="./测试报告/自测报告_f25011143_余鹏飞.docx">自测报告（8 方面 22 条用例，含截图与签名待办）</a></li>
       <li><a href="./测试报告/互测报告_f25011143_余鹏飞_王嘉铭.docx">互测报告（王嘉铭 · 商品上架与资料审核）</a></li>
-      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup">GitHub 仓库与源码</a> · <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/技术博客.md">技术博客</a></li>
+      <li><a href="./blog.html">技术博客：把医生的最后一次改动送到护士手里</a></li>
+      <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup">GitHub 仓库与源码</a> · <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/SKILLS.md">SKILLS.md 契约</a></li>
       <li><a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/00-作业总览与评分对照.md">作业总览与评分对照</a> · <a href="https://github.com/PoisonSpell/openmrs-visit-followup/blob/main/docs/05-方案设计与测试评估.md">方案设计与测试评估</a></li>
     </ul>
   </section>

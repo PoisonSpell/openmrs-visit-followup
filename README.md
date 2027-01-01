@@ -52,7 +52,7 @@ Python 3.10+。
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 1. 接口测试：期望 23 passed
+# 1. 接口测试：期望 42 passed
 .venv/bin/python -m pytest -q
 
 # 2. 评估 Harness：26 条用例，写 harness/report.json（离线，不调用外部模型）
@@ -113,7 +113,21 @@ export LLM_ENABLED="1"         # 设为 0 可强制关闭模型调用
 | GET | `/api/tasks`、`PATCH /api/tasks/{id}` | 任务看板与状态流转 |
 | GET | `/api/audit`、`/api/metrics` | 审计与指标 |
 | POST | `/api/qa` | 有出处问答 / 用药问题转人工 |
+| GET | `/api/skills` | Agent / Skill 契约清单（供评审与测试核查） |
 | GET | `/api/health` | 健康检查 |
+
+### Agent 与 Skill 划分
+
+系统由 4 个 Agent 与 8 个 Skill 组成，Skill 是 Agent 之间唯一允许的调用面：输入输出、权限与代码位置都在 [`SKILLS.md`](SKILLS.md) 中逐条列明，运行时可通过 `GET /api/skills` 直接核验（`tests/test_skills.py` 校验字段完整性）。
+
+| Agent | 职责 | 依赖的 Skill |
+| --- | --- | --- |
+| 数据适配 Agent | 只读拉取 encounter、脱敏、字段标准化 | `visit.read` |
+| 交接单 Agent | 抽取诊断/用药变化/复诊时间，分级风险，出草稿 | `handover.compose`、`risk.grade`、`medication.diff`、`kb.retrieve` |
+| 随访问答 Agent | 检索知识库 + 模型只依据原文作答，红线转人工 | `kb.retrieve`、`qa.answer` |
+| 审计与任务底座 | 护士确认后建任务、状态机、全程留痕 | `task.create`、`audit.write` |
+
+负例边界同样写在 `SKILLS.md`：越权调用 403、未确认不建单、资料未覆盖 `sources=[]` 且转人工、命中剂量/停药/换药不调用模型。
 
 ---
 
@@ -135,10 +149,16 @@ openmrs-visit-followup/
 │   ├── main.py          # FastAPI 路由、权限、静态页面
 │   ├── store.py         # SQLite 数据层与模拟种子数据
 │   ├── agent.py         # 风险分级、用药对比、交接单生成、问答编排
+│   ├── skills.py        # 4 个 Agent / 8 个 Skill 的契约注册表
 │   ├── llm.py           # 真实模型调用、脱敏日志与降级
 │   └── __init__.py
 ├── static/              # 单页前端（无外部依赖）
-├── tests/test_api.py    # 23 条 pytest
+├── tests/               # 42 条 pytest：接口回归 / 边界异常 / 模型 / Skill 契约
+│   ├── test_api.py      # 23 条：主流程与权限
+│   ├── test_boundary.py # 10 条：异常与边界
+│   ├── test_llm.py      # 5 条：模型调用与降级
+│   └── test_skills.py   # 4 条：Agent / Skill 契约
+├── SKILLS.md            # Agent / Skill 契约说明（名称、输入输出、权限、代码位置）
 ├── harness/             # 26 条评估用例与执行器
 ├── data/                # 访谈结构化数据（docs 生成）
 ├── docs/                # FDE 九阶段交付文档
@@ -152,7 +172,7 @@ openmrs-visit-followup/
 
 | 验证 | 命令 | 结果 |
 | --- | --- | --- |
-| 接口测试 | `pytest -q` | 23 passed |
+| 接口测试 | `pytest -q` | 42 passed |
 | 评估 Harness | `python harness/run_eval.py` | 26 / 26 通过，写入 `harness/report.json` |
 | 真实模型调用 | `POST /api/qa` + `logs/llm_calls.jsonl` | 有请求编号、耗时与返回摘要 |
 | 健康检查 | `GET /api/health` | `{"status":"ok","simulated":true,"llm_enabled":true}` |
@@ -167,6 +187,8 @@ openmrs-visit-followup/
 
 - **静态评审站（公网可访问）**：https://poisonspell.github.io/openmrs-visit-followup/
   由 GitHub Pages 承载，展示项目说明、测试结论、交付文档与报告下载。
+- **技术博客（公网可访问）**：https://poisonspell.github.io/openmrs-visit-followup/blog.html
+  同站发布的课程技术博客《把医生的最后一次改动送到护士手里》，源文见 [docs/技术博客.md](docs/技术博客.md)。
 - **交互式 MVP（后端）尚未公网部署**：FastAPI + SQLite + 模型调用需在本地或容器运行；静态站不能代替在线演示，S8-2 已如实记录这一点。
 - 本地地址：`http://127.0.0.1:8000`（仅本机可访问，不算交互式公网部署）
 
@@ -190,7 +212,7 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 
 | 层次 | 命令 | 期望 |
 | --- | --- | --- |
-| 接口回归 | `pytest -q` | 23 passed |
+| 接口回归 | `pytest -q` | 42 passed |
 | 固定评估集 | `python harness/run_eval.py` | 26 / 26，写入 `harness/report.json` |
 | 模型调用核验 | 审计员登录 → 随访问答 → 提问 | 回答下方有模型名、耗时、请求编号；页面下方出现同编号日志 |
 | 业务闭环 | 医生生成交接单 → 护士确认 → 任务看板 | 草稿必须确认后才出现随访任务 |
@@ -230,7 +252,8 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 | [docs/05-方案设计与测试评估.md](docs/05-方案设计与测试评估.md) | 方案比较、架构、接口、权限、测试与 07-09 预案 |
 | [docs/06-上线交接与运营预案.md](docs/06-上线交接与运营预案.md) | 上线检查、培训、回滚、运营指标 |
 | [docs/项目一页纸.md](docs/项目一页纸.md) | 课程模板五问 |
-| [docs/技术博客.md](docs/技术博客.md) | 课程技术博客 |
+| [docs/技术博客.md](docs/技术博客.md) | 课程技术博客（在线版：https://poisonspell.github.io/openmrs-visit-followup/blog.html） |
+| [SKILLS.md](SKILLS.md) | 4 个 Agent / 8 个 Skill 契约：名称、输入输出、权限、代码位置、负例边界 |
 | [docs/报价与成本/](docs/报价与成本/) | 练 1～练 6 成本、人天、Token、部署、ROI、报价 |
 
 ---
