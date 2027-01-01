@@ -15,6 +15,9 @@ from .llm import build_messages, contains_medical_advice, looks_unknown
 
 SAFETY_NOTE = "本交接单仅整理医生已记录内容，不提供用药建议；任何剂量或用药疑问请回到开单医生确认。"
 
+# 知识库《复诊与转诊规则》要求高危患者 2 周内复诊；交接单不改医生计划，只提示护士复核
+HIGH_RISK_FOLLOWUP_DAYS = 14
+
 _BLOCK_PATTERNS = ["剂量", "停药", "换药", "加量", "减量", "改药", "用药建议", "吃什么药", "能不能停"]
 
 
@@ -40,6 +43,15 @@ def parse_followup_due(plan_text: str, visit_time: str) -> str:
     except ValueError:
         base = datetime.now()
     return (base + timedelta(days=days)).date().isoformat()
+
+
+def followup_interval_days(followup_due: str, visit_time: str) -> int:
+    """就诊日到计划随访日的天数差，用于校验高危 2 周内复诊规则。"""
+    try:
+        return (datetime.fromisoformat(followup_due).date()
+                - datetime.fromisoformat(visit_time).date()).days
+    except ValueError:
+        return 0
 
 
 def diff_medications(current: list[dict], previous: list[dict]) -> list[dict]:
@@ -114,6 +126,14 @@ def build_handover(store, visit: dict) -> dict:
     med_changes = diff_medications(visit.get("medications", []), visit.get("previous_medications", []))
     followup_due = parse_followup_due(visit.get("plan_text", ""), visit["visit_time"])
     cautions = _pick_cautions(store, visit)
+    gap_days = followup_interval_days(followup_due, visit["visit_time"])
+    if risk_level == "high" and gap_days > HIGH_RISK_FOLLOWUP_DAYS:
+        cautions.insert(0, {
+            "text": (f"高危患者按知识库要求应在 2 周内复诊/随访：本次医生记录的计划为 {followup_due}"
+                     f"（就诊后 {gap_days} 天，超出 {gap_days - HIGH_RISK_FOLLOWUP_DAYS} 天），"
+                     "请护士复核并与开单医生确认是否需要提前。"),
+            "sources": [{"doc": "复诊与转诊规则", "section": "高危与转诊指征"}],
+        })
 
     changes_text = "；".join(
         f"{c['drug']} {c['change']}：{c['from']} → {c['to']}" for c in med_changes

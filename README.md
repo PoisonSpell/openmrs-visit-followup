@@ -52,7 +52,7 @@ Python 3.10+。
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# 1. 接口测试：期望 42 passed
+# 1. 接口测试：期望 44 passed
 .venv/bin/python -m pytest -q
 
 # 2. 评估 Harness：26 条用例，写 harness/report.json（离线，不调用外部模型）
@@ -94,7 +94,7 @@ export LLM_ENABLED="1"         # 设为 0 可强制关闭模型调用
 ## 四、核心功能
 
 - **就诊记录只读展示**：8 条脱敏 encounter（MRN、诊断、生命体征、医嘱、随访计划），不返回姓名、手机号、身份证号。
-- **一键生成结构化交接单**：自动抽取诊断、对比上次用药得到新增/停用/剂量调整、解析复诊时间、按规则分级风险，并给出注意事项与来源。
+- **一键生成结构化交接单**：自动抽取诊断、对比上次用药得到新增/停用/剂量调整、解析复诊时间、按规则分级风险，并给出注意事项与来源；高危患者计划复诊超出 2 周时，会在注意事项里置顶提示护士复核（不改医生计划）。
 - **人工复核控制点**：草稿必须由护士确认后才创建随访任务；可退回并填写原因，重新生成时版本号递增。
 - **任务状态机**：`待随访 → 已联系 → 已完成`，可转人工；非法流转返回 400，越权更新返回 403。
 - **审计与指标**：生成、确认、退回、任务更新、越权访问全部留痕；指标看板展示字段完整率、高风险数量、任务完成率等。
@@ -153,11 +153,12 @@ openmrs-visit-followup/
 │   ├── llm.py           # 真实模型调用、脱敏日志与降级
 │   └── __init__.py
 ├── static/              # 单页前端（无外部依赖）
-├── tests/               # 42 条 pytest：接口回归 / 边界异常 / 模型 / Skill 契约
+├── tests/               # 44 条 pytest：接口回归 / 边界异常 / 模型 / Skill 契约 / 随访规则
 │   ├── test_api.py      # 23 条：主流程与权限
 │   ├── test_boundary.py # 10 条：异常与边界
 │   ├── test_llm.py      # 5 条：模型调用与降级
-│   └── test_skills.py   # 4 条：Agent / Skill 契约
+│   ├── test_skills.py   # 4 条：Agent / Skill 契约
+│   └── test_rules.py    # 2 条：高危 2 周复诊规则
 ├── SKILLS.md            # Agent / Skill 契约说明（名称、输入输出、权限、代码位置）
 ├── harness/             # 26 条评估用例与执行器
 ├── data/                # 访谈结构化数据（docs 生成）
@@ -172,7 +173,7 @@ openmrs-visit-followup/
 
 | 验证 | 命令 | 结果 |
 | --- | --- | --- |
-| 接口测试 | `pytest -q` | 42 passed |
+| 接口测试 | `pytest -q` | 44 passed |
 | 评估 Harness | `python harness/run_eval.py` | 26 / 26 通过，写入 `harness/report.json` |
 | 真实模型调用 | `POST /api/qa` + `logs/llm_calls.jsonl` | 有请求编号、耗时与返回摘要 |
 | 健康检查 | `GET /api/health` | `{"status":"ok","simulated":true,"llm_enabled":true}` |
@@ -212,7 +213,7 @@ Render / Railway：使用 `deploy/render.yaml` 或将启动命令设为
 
 | 层次 | 命令 | 期望 |
 | --- | --- | --- |
-| 接口回归 | `pytest -q` | 42 passed |
+| 接口回归 | `pytest -q` | 44 passed |
 | 固定评估集 | `python harness/run_eval.py` | 26 / 26，写入 `harness/report.json` |
 | 模型调用核验 | 审计员登录 → 随访问答 → 提问 | 回答下方有模型名、耗时、请求编号；页面下方出现同编号日志 |
 | 业务闭环 | 医生生成交接单 → 护士确认 → 任务看板 | 草稿必须确认后才出现随访任务 |
